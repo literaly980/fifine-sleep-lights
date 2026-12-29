@@ -52,6 +52,7 @@ namespace SleepLights
         public bool Retry;
         public int MicCount,ArmCount;
         public readonly Slot Mic, Arm;
+        public readonly RgbNight Rgb = new RgbNight();
         public Lights() {
             Mic = new Slot("AM8 Pro",true);
             Arm = new Slot("BM38",false);
@@ -72,7 +73,8 @@ namespace SleepLights
             bool micOk=Mic.Change(dark && MicEnabled);
             bool armOk=Arm.Change(dark && ArmEnabled);
             MicCount=Mic.Writes; ArmCount=Arm.Writes;
-            Retry=!micOk || !armOk;
+            bool rgbOk=Rgb.Apply(dark);
+            Retry=!micOk || !armOk || !rgbOk;
             Status = Retry ? "Проверь подключение устройств" : (dark ? "Ночной режим" : "Ожидание сна");
             Log.Note(Hardware+" / "+Status);
         }
@@ -104,7 +106,7 @@ namespace SleepLights
                 bool pending=Pending;
                 if(!dark) attempted=false;
                 if(!dark && !pending) return true;
-                if(Device==null) { attempted=false;return false; }
+                if(Device==null) { attempted=false;return !pending; }
                 if(pending && File.ReadAllText(file)!=Key(Device)) {
                     Log.Note(Name+" different interface, restoration skipped");
                     return false;
@@ -185,6 +187,7 @@ namespace SleepLights
         public static int Physical()
         {
             var lights=new Lights();
+            lights.Rgb.Enabled=false; // Hardware CLI test is scoped to the FIFINE pair.
             lights.Scan();
             if(lights.Mic.Device==null || lights.Arm.Device==null || lights.Mic.Pending || lights.Arm.Pending) return 4;
             bool ok=false;

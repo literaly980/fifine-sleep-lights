@@ -9,7 +9,7 @@ using System.Reflection;
 using System.Collections.Generic;
 using Timer = System.Windows.Forms.Timer;
 [assembly: AssemblyTitle("FIFINE Sleep Lights")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
 [assembly: AssemblyProduct("FIFINE Sleep Lights")]
 
 namespace SleepLights
@@ -35,6 +35,7 @@ namespace SleepLights
         readonly NotifyIcon tray = new NotifyIcon();
         readonly ContextMenuStrip menu = new ContextMenuStrip();
         readonly ToolStripMenuItem title = new ToolStripMenuItem(), status = new ToolStripMenuItem(), check = new ToolStripMenuItem();
+        readonly ToolStripMenuItem rgbStatus = new ToolStripMenuItem { Enabled=false };
         IntPtr notification;
         Icon icon;
         bool closing, started;
@@ -100,8 +101,9 @@ namespace SleepLights
             state.FollowDisplay=Get("Display",true);
             lights.MicEnabled=Get("Mic",true);
             lights.ArmEnabled=Get("Arm",true);
+            lights.Rgb.Enabled=Get("OpenRGB",true);
             menu.Font=new Font("Segoe UI",11f);
-            menu.Items.Add(title); menu.Items.Add(status);
+            menu.Items.Add(title); menu.Items.Add(status); menu.Items.Add(rgbStatus);
             menu.Items.Add(new ToolStripSeparator());
             check.Click+=delegate {
                 state.Testing=!state.Testing;
@@ -111,6 +113,7 @@ namespace SleepLights
             menu.Items.Add(check);
             Toggle("Гасить микрофон AM8 Pro","Mic",lights.MicEnabled,delegate(bool x){ lights.MicEnabled=x; });
             Toggle("Гасить стойку BM38","Arm",lights.ArmEnabled,delegate(bool x){ lights.ArmEnabled=x; });
+            Toggle("Клавиатура, мышь и другие RGB (OpenRGB)","OpenRGB",lights.Rgb.Enabled,delegate(bool x){ lights.Rgb.Enabled=x; });
             Toggle("Также при выключении экрана","Display",state.FollowDisplay,delegate(bool x){ state.FollowDisplay=x; });
             Toggle("Запускать при входе в Windows",null,Auto,delegate(bool x){ Auto=x; });
             Toggle("Пауза до перезапуска",null,false,delegate(bool x){ state.Paused=x; });
@@ -121,17 +124,17 @@ namespace SleepLights
                 catch(Exception ex) {Log.Note("Log viewer "+ex.GetType().Name);}
             });
             menu.Items.Add("Как это работает",null,delegate {
-                MessageBox.Show("Управление только RGB, без отключения звука и USB.\n\nAM8 Pro сохраняет исходное состояние. Свет выключится при сне и вернётся после пробуждения.\n\nBM38 получает команду выключения и включения. Если ты держишь стойку выключенной вручную, сними её галочку. Для проверки выбери тест на 6 секунд.\n\nЖурнал хранится в %LOCALAPPDATA%\\FifineSleepLights\\events.log.",NameApp,MessageBoxButtons.OK,MessageBoxIcon.Information);
+                MessageBox.Show("Управление только RGB, без отключения звука и USB.\n\nAM8 Pro сохраняет исходное состояние. Свет выключится при сне и вернётся после пробуждения.\n\nBM38 получает команду выключения и включения. Если ты держишь стойку выключенной вручную, сними её галочку. Для проверки выбери тест на 6 секунд.\n\nДля клавиатуры, мыши и других совместимых устройств включите локальный SDK Server в OpenRGB на порту 6742. Выберите тест и проверьте свет. Результат виден в меню.\n\nЖурнал хранится в %LOCALAPPDATA%\\FifineSleepLights\\events.log.",NameApp,MessageBoxButtons.OK,MessageBoxIcon.Information);
             });
             menu.Items.Add("Выйти",null,delegate { Shutdown(); Application.ExitThread(); });
-            menu.Opening+=delegate { lights.Scan(); UpdateStatus(); };
+            menu.Opening+=delegate { lights.Scan(); lights.Rgb.Detect(); UpdateStatus(); };
             icon=Moon(); tray.Icon=icon; tray.ContextMenuStrip=menu;
             tray.MouseClick+=delegate(object sender,MouseEventArgs e) { if(e.Button==MouseButtons.Left) menu.Show(Cursor.Position); };
             preview.Tick+=delegate { preview.Stop(); state.Testing=false; Log.Note("Test complete"); UpdateLights(); };
             refresh.Tick+=delegate { refresh.Stop(); Apply(); };
             Guid display=DisplayGuid;
             notification=RegisterPowerSettingNotification(Handle,ref display,0);
-            Log.Note("Start v1.0.0, display notifications="+(notification!=IntPtr.Zero)+", follow display="+state.FollowDisplay);
+            Log.Note("Start v1.1.0, display notifications="+(notification!=IntPtr.Zero)+", follow display="+state.FollowDisplay);
             started=true;
             UpdateLights();
             tray.Visible=true;
@@ -140,9 +143,10 @@ namespace SleepLights
         void UpdateStatus()
         {
             title.Text=lights.Hardware;
+            rgbStatus.Text=lights.Rgb.Display;
             status.Text=state.Testing ? "Тест подсветки" : state.Paused ? "На паузе" : lights.Status;
             if(notification==IntPtr.Zero) status.Text+=" · нет событий экрана";
-            check.Enabled=state.Testing || (!state.Dark && !state.Paused && (lights.MicEnabled || lights.ArmEnabled));
+            check.Enabled=state.Testing || (!state.Dark && !state.Paused && (lights.MicEnabled || lights.ArmEnabled || lights.Rgb.Enabled));
             check.Text=state.Testing ? "Завершить проверку" : "Проверка на 6 секунд";
             tray.Text=NameApp+" · "+status.Text.Substring(0,Math.Min(40,status.Text.Length));
         }
